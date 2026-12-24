@@ -1,8 +1,25 @@
 # StatusGlance
 
-StatusGlance is Openly Useful's visibility family: **StatusGlance / Readiness** turns one repository-local manifest into evidence-backed delivery readiness; **StatusGlance / RunGlance** shows observed run activity without model polling. Both are portable across Claude, OpenAI/Codex, and generic CLIs, with optional bounded read-only MCP entrypoints.
+StatusGlance shows how much of a project is ready and what’s running now. **Readiness** scores accepted work from the project manifest. **Runs** shows the selected RunGlance session. Both tools work across Claude, OpenAI/Codex, and standalone CLIs, with optional read-only MCP entrypoints.
 
-This compatibility-first branding release retains the `project-status` and `runglance` plugin IDs, npm/MCP names, commands, storage paths, repository URL, and Apache-2.0 license. Existing integrations do not need a rename migration. A status request reads existing evidence once; it does not start work, verification, monitoring, or installation.
+[Version 1.4.0](./docs/RELEASE-1.4.0.md) retains the `project-status` and `runglance` plugin IDs, npm/MCP names, commands, storage paths, repository URL, and Apache-2.0 license. Existing integrations do not need a rename migration. A status request reads existing evidence once; it does not start work, verification, monitoring, or installation.
+
+## One project view
+
+The dashboard opens Readiness and Runs for the same project. Readiness includes the weighted audit and validation command. Runs shows RunGlance work, receipts and a separate readiness plan. Existing `#progress` links still open Runs. Run activity never changes readiness credit.
+
+For a local project, build the dashboard once in the StatusGlance checkout. Point preview at a project containing `.project-status/manifest.json` and explicitly select an existing RunGlance session.
+
+```sh
+npm run build
+STATUSGLANCE_PROJECT_ROOT=/path/to/project STATUSGLANCE_SESSION_ID=chosen npm run preview
+```
+
+The preview binds to 127.0.0.1 and reads the manifest at startup. Restart it after editing the manifest. For local activity the selected run must use that project's `.runglance/runtime` directory as its RunGlance `--runtime-dir`. Keep the runtime out of version control and public directories. The preview reads only `.runglance/runtime/sessions/chosen.snapshot.json` and checks its session ID. It ignores global sessions and latest aliases. Omit the session ID for readiness alone. A frozen heartbeat marks active work stale.
+
+RunGlance removes session files at finish by default. A missing file makes the run unavailable in this view. The CLI still prints the requested final receipt. Use the existing seven-day retention option at run start only when you want the finished session to remain available.
+
+For a hosted dashboard, the trusted activity adapter must attach the matching manifest `initiative.id` as `initiativeId` to the selected snapshot. Do this at ingestion, after checking its origin. The dashboard sends `X-StatusGlance-Initiative` to `/api/activity`. A missing or mismatched binding returns 503 for that read. This association check does not authenticate viewers. Preserve access controls on private dashboards. Requests without the header cannot read project-bound or raw session snapshots from the dashboard. The standalone API and CLI commands remain available. Keep private sessions out of public bindings.
 
 ## The delivery loop
 

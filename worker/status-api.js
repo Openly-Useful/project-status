@@ -439,11 +439,25 @@ export async function handleStatusRequest(request, options = {}) {
 
   if (pathname === "/api/activity") {
     try {
+      // Project dashboards must opt into a scoped read. Standalone clients can
+      // still consume the original, explicitly configured RunGlance endpoint.
+      const requested = request.headers.get("X-StatusGlance-Initiative");
+      const initiativeId = options.manifest?.initiative?.id;
+      if (requested !== null && (!requested || requested !== initiativeId)) {
+        return errorResponse(request, 503, "activity_state_unavailable");
+      }
       const latest = typeof options.readLatestActivityState === "function"
         ? await options.readLatestActivityState()
         : options.latestActivityState ?? null;
-      if (latest === null) return errorResponse(request, 503, "activity_state_unavailable");
+      // A headerless request must not downgrade a project or raw session to
+      // the legacy standalone summary API. The header is not authorization.
+      const unscopedSession = requested === null && initiativeId
+        && (latest?.initiativeId !== undefined || latest?.sessionId !== undefined);
+      if (!latest || unscopedSession || (requested !== null && latest.initiativeId !== requested)) {
+        return errorResponse(request, 503, "activity_state_unavailable");
+      }
       const projection = createPublicActivityProjection(latest, options);
+      if (requested !== null) projection.initiativeId = requested;
       return jsonResponse(request, projection, { cacheControl: "no-store" });
     } catch {
       return errorResponse(request, 503, "activity_state_unavailable");

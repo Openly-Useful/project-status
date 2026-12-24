@@ -8,19 +8,19 @@ This file is generated deterministically from the pinned site-runtime and bundle
 | --- | --- | --- | --- |
 | `@fontsource/ibm-plex-mono` | `5.3.0` | site runtime | `OFL-1.1` |
 | `@fontsource/inter` | `5.3.0` | site runtime | `OFL-1.1` |
-| `@modelcontextprotocol/core` | `2.0.0` | MCP runtime | `MIT` |
-| `@modelcontextprotocol/server` | `2.0.0` | MCP runtime | `MIT` |
+| `@modelcontextprotocol/core` | `2.3.1` | MCP runtime | `Apache-2.0` |
+| `@modelcontextprotocol/server` | `2.3.1` | MCP runtime | `Apache-2.0` |
 | `@phosphor-icons/react` | `2.1.10` | site runtime | `MIT` |
 | `react` | `19.2.0` | site runtime | `MIT` |
 | `react-dom` | `19.2.0` | site runtime | `MIT` |
 | `scheduler` | `0.27.0` | site runtime | `MIT` |
-| `zod` | `4.4.3` | MCP runtime | `MIT` |
+| `zod` | `4.6.7` | MCP runtime | `MIT` |
 
 ## License and notice texts
 
 ### SHA-256 `0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a`
 
-Applies to: `@modelcontextprotocol/core@2.0.0 (LICENSE)`, `@modelcontextprotocol/server@2.0.0 (LICENSE)`.
+Applies to: `@modelcontextprotocol/core@2.3.1 (LICENSE)`, `@modelcontextprotocol/server@2.3.1 (LICENSE)`.
 
 ```text
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
@@ -443,7 +443,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### SHA-256 `3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8`
 
-Applies to: `zod@4.4.3 (LICENSE)`.
+Applies to: `zod@4.6.7 (LICENSE)`.
 
 ```text
 MIT License

@@ -24,13 +24,13 @@ test("notice plan covers the exact declared site and MCP runtime roots", () => {
   for (const expected of [
     "@fontsource/ibm-plex-mono@5.3.0",
     "@fontsource/inter@5.3.0",
-    "@modelcontextprotocol/core@2.0.0",
-    "@modelcontextprotocol/server@2.0.0",
+    "@modelcontextprotocol/core@2.3.1",
+    "@modelcontextprotocol/server@2.3.1",
     "@phosphor-icons/react@2.1.10",
     "react@19.2.0",
     "react-dom@19.2.0",
     "scheduler@0.27.0",
-    "zod@4.4.3",
+    "zod@4.6.7",
   ]) assert.ok(packages.has(expected), expected);
   assert.doesNotMatch(plan.contents, /\/Users\/|\/home\//);
 });

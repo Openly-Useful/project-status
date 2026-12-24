@@ -2,6 +2,15 @@
 
 All notable distribution changes are documented here. This project follows semantic versioning for skill and plugin artifacts.
 
+## 1.4.0 - 2026-12-23
+
+- Show Readiness and Runs together for one project. Keep the weighted audit separate from observed activity. Existing `#progress` links now open Runs.
+- Add an opt-in loopback preview for one manifest and one explicitly selected, project-local RunGlance session. Missing or mismatched sessions show as unavailable. Frozen heartbeats show as stale.
+- Require a matching project ID on dashboard activity reads. Block direct development-server reads of raw project and runtime files.
+- Retain the `project-status` and `runglance` install names, CLI commands, MCP identities, runtime paths and retention settings.
+
+See [the 1.4.0 release notes](./docs/RELEASE-1.4.0.md) for local setup and hosted adapter requirements.
+
 ## 1.3.0 - 2026-09-07
 
 - Introduce the StatusGlance family with Readiness and RunGlance display labels; preserve all package IDs, commands, paths, repository URLs, and Apache-2.0 terms.

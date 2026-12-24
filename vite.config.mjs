@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import manifest from "./.project-status/manifest.json" with { type: "json" };
 import { createPublicProjection } from "./packages/core/index.mjs";
+import { localProjectView } from "./scripts/local-project-view.mjs";
 
 // Bundle only the allowlisted public projection so a local/static preview is
 // truthful even when no status API is attached. Private evidence locators and
@@ -20,10 +21,13 @@ export default defineConfig({
   },
   server: {
     host: "0.0.0.0",
+    // Retain Vite's defaults and protect raw data when this checkout is the project.
+    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.project-status/**", "**/.runglance/**"] },
     allowedHosts: ["terminal.local"],
     warmup: {
       clientFiles: ["./src/main.jsx"],
     },
   },
-  plugins: [react()],
+  preview: process.env.STATUSGLANCE_PROJECT_ROOT ? { host: "127.0.0.1", cors: false } : {},
+  plugins: [react(), localProjectView(process.env.STATUSGLANCE_PROJECT_ROOT, process.env.STATUSGLANCE_SESSION_ID)],
 });
