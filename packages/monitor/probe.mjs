@@ -188,7 +188,7 @@ export async function probeHttpTarget(rawTarget, dependencies = {}) {
         method: target.method,
         headers: {
           accept: "*/*",
-          "user-agent": "project-status-monitor/1.3.0",
+          "user-agent": "project-status-monitor/1.4.0",
         },
         redirect: "manual",
         signal: controller.signal,

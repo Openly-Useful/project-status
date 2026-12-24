@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ArrowSquareOut,
   CaretRight,
-  ChartBar,
   Check,
   CheckCircle,
   ClipboardText,
@@ -43,18 +42,23 @@ const sectionDefinitions = [
   { id: "readiness", label: "Readiness", icon: ShieldCheck },
   { id: "evidence", label: "Evidence", icon: ClipboardText },
   { id: "monitoring", label: "Monitoring", icon: Heartbeat },
-  { id: "runs", label: "Runs", icon: PlayCircle },
+  { id: "runs", label: "Runs", icon: PlayCircle, aliases: ["RunGlance HUD", "progress"] },
   { id: "blockers", label: "Blockers", icon: Octagon },
   { id: "source", label: "Packages", icon: Database },
 ];
 
 const commandSections = [
-  { id: "progress", label: "RunGlance HUD", icon: ChartBar },
   ...sectionDefinitions,
   { id: "install", label: "Attach skill", icon: Package },
 ];
 
 const validSectionIds = new Set(commandSections.map((item) => item.id));
+
+function currentSection() {
+  const id = window.location.hash.slice(1);
+  if (id === "progress") return "runs";
+  return validSectionIds.has(id) ? id : null;
+}
 
 function useStatusData() {
   const [status, setStatus] = useState(bundledStatus);
@@ -66,7 +70,10 @@ function useStatusData() {
     let monitorSnapshot = null;
     let activityTimer = null;
 
-    const fetchJson = (url) => fetch(url, { signal: controller.signal }).then((response) => {
+    const fetchJson = (url) => fetch(url, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+      headers: url === "/api/activity" ? { "X-StatusGlance-Initiative": manifestSnapshot.initiative.id } : {},
+    }).then((response) => {
       if (!response.ok) {
         const error = new Error(`${url} ${response.status}`);
         error.status = response.status;
@@ -81,39 +88,36 @@ function useStatusData() {
       return activity ? 5000 : 15000;
     };
 
-    const scheduleActivityPoll = (delay) => {
-      window.clearTimeout(activityTimer);
-      activityTimer = window.setTimeout(async () => {
-        let activity = null;
-        try {
-          activity = await fetchJson("/api/activity");
-          if (!controller.signal.aborted) {
-            setStatus(mergeStatus(manifestSnapshot, monitorSnapshot, undefined, activity));
-          }
-        } catch (error) {
-          if (!controller.signal.aborted && error?.status === 503) {
-            setStatus(mergeStatus(manifestSnapshot, monitorSnapshot, undefined, null));
-          }
-          // Other transient errors keep the last good snapshot; discovery continues with backoff.
-        }
-        if (!controller.signal.aborted) scheduleActivityPoll(activityPollDelay(activity));
-      }, delay);
+    let lastActivity = null;
+    const pollActivity = async () => {
+      let activity = null;
+      try {
+        activity = await fetchJson("/api/activity");
+        lastActivity = activity;
+      } catch (error) {
+        // A missing or denied binding revokes the old session. Transient
+        // failures retain its last observation while the heartbeat ages.
+        if (error?.status === 503 || [401, 403, 404].includes(error?.status)) lastActivity = null;
+      }
+      if (controller.signal.aborted) return;
+      const next = mergeStatus(manifestSnapshot, monitorSnapshot, undefined, lastActivity);
+      setStatus(next);
+      const current = activity && next.liveActivity.available ? next.liveActivity : null;
+      activityTimer = window.setTimeout(pollActivity, activityPollDelay(current));
     };
 
     Promise.allSettled([
       fetchJson("/status/manifest"),
       fetchJson("/api/status"),
-      fetchJson("/api/activity"),
-    ]).then(([manifestResult, monitorResult, activityResult]) => {
+    ]).then(([manifestResult, monitorResult]) => {
       if (controller.signal.aborted) return;
       const manifest = manifestResult.status === "fulfilled" ? manifestResult.value : null;
-      const monitor = monitorResult.status === "fulfilled" ? monitorResult.value : null;
-      const activity = activityResult.status === "fulfilled" ? activityResult.value : null;
       manifestSnapshot = manifest ?? manifestSnapshot;
-      monitorSnapshot = monitor;
-      setStatus(mergeStatus(manifestSnapshot, monitorSnapshot, undefined, activity));
+      monitorSnapshot = monitorResult.status === "fulfilled" ? monitorResult.value : null;
+      setStatus(mergeStatus(manifestSnapshot, monitorSnapshot));
       setLoadState(manifest ? "loaded" : "fallback");
-      scheduleActivityPoll(activityPollDelay(activity));
+      // An offline demonstration has no live project identity.
+      if (manifest?.initiative?.id) pollActivity();
     });
 
     return () => {
@@ -364,9 +368,9 @@ function LiveActivitySummary({ activity, onOpen, onSetup }) {
     return (
       <section className="live-summary live-summary--unavailable" aria-labelledby="live-summary-title">
         <div>
-          <span className="panel-label">RunGlance HUD</span>
-          <h2 id="live-summary-title">No run events observed</h2>
-          <p>Connection is not verified. Readiness below is a separate snapshot, not live work. Setup instructions do not install or connect a host.</p>
+          <span className="panel-label">Runs · RunGlance</span>
+          <h2 id="live-summary-title">No project run connected</h2>
+          <p>Readiness below is a separate snapshot, not live work. Connect a run for this project to see activity.</p>
         </div>
         <button className="secondary-button" type="button" onClick={onSetup}>View setup instructions <CaretRight size={17} aria-hidden="true" /></button>
       </section>
@@ -378,7 +382,7 @@ function LiveActivitySummary({ activity, onOpen, onSetup }) {
   return (
     <section className="live-summary" aria-labelledby="live-summary-title">
       <div className="live-summary__lead">
-        <span className="panel-label">RunGlance HUD</span>
+        <span className="panel-label">Runs · RunGlance</span>
         <h2 id="live-summary-title"><i data-state={activity.thread.state} aria-hidden="true" /> {activityStateLabel(activity.thread.state)}</h2>
         <ActivityProgress progress={activity.progress} label="Current run progress" />
       </div>
@@ -390,7 +394,7 @@ function LiveActivitySummary({ activity, onOpen, onSetup }) {
         <div><dt>Lock</dt><dd>{titleCase(activity.lock.state)}</dd></div>
         <div><dt>Updated</dt><dd>{freshness}</dd></div>
       </dl>
-      <button className="secondary-button" type="button" onClick={onOpen}>Open RunGlance HUD <CaretRight size={17} aria-hidden="true" /></button>
+      <button className="secondary-button" type="button" onClick={onOpen}>Open runs <CaretRight size={17} aria-hidden="true" /></button>
     </section>
   );
 }
@@ -504,13 +508,14 @@ function ProgressDialog({ open, status, onClose }) {
       <section className="progress-sheet">
         <header className="progress-sheet__header">
           <span className="progress-sheet__handle" aria-hidden="true" />
-          <button type="button" onClick={onClose} aria-label="Close RunGlance HUD"><X size={30} aria-hidden="true" /></button>
-          <h2 id="progress-dialog-title">RunGlance HUD</h2>
+          <button type="button" onClick={onClose} aria-label="Close runs"><X size={30} aria-hidden="true" /></button>
+          <h2 id="progress-dialog-title">Runs</h2>
         </header>
         <div className="progress-sheet__body">
+          <div className="progress-eyebrow project-scope">{status.initiative} · RunGlance</div>
           {activity.available ? (
             <section className="activity-overview" aria-labelledby="activity-overview-title">
-              <header><div><span className="progress-eyebrow">RunGlance</span><h3 id="activity-overview-title">{activityStateLabel(activity.thread.state)}</h3></div><span>Updated {activity.freshness.ageSeconds === null ? "—" : `${activity.freshness.ageSeconds}s ago`}</span></header>
+              <header><div><h3 id="activity-overview-title">{activityStateLabel(activity.thread.state)}</h3></div><span>Updated {activity.freshness.ageSeconds === null ? "—" : `${activity.freshness.ageSeconds}s ago`}</span></header>
               <ActivityProgress progress={activity.progress} label="Current run progress" />
               <dl>
                 <div><dt>Workflows</dt><dd>{countLabel(activity.counts.workflows)}</dd></div>
@@ -524,14 +529,19 @@ function ProgressDialog({ open, status, onClose }) {
           ) : (
             <section className="activity-unavailable" aria-labelledby="activity-unavailable-title">
               <Heartbeat size={24} aria-hidden="true" />
-              <div><h3 id="activity-unavailable-title">RunGlance unavailable</h3><p>No RunGlance adapter is connected. Manifest phases remain readiness data and are shown separately below.</p></div>
+              <div><h3 id="activity-unavailable-title">RunGlance unavailable</h3><p>No matching activity feed is available for this project. You can still review its readiness plan below.</p></div>
             </section>
           )}
 
           {activity.available ? (
             <>
               <details className="progress-group activity-group" open>
-                <summary><h3>Running {activity.activeWork.length}</h3><CaretDown size={18} aria-hidden="true" /></summary>
+                <summary>
+                  <h3>{activity.thread.state === "stale"
+                    ? <>Last seen {activity.activeWork.length}</>
+                    : <>Running {activity.activeWork.length}</>}</h3>
+                  <CaretDown size={18} aria-hidden="true" />
+                </summary>
                 <div className="progress-group__content">
                   {activeNonAgents.map((item) => <ActivityWorkCard item={item} key={item.id} />)}
                   <AgentSwarm agents={activeAgents} />
@@ -659,7 +669,7 @@ function SectionDialog({ section, status, onClose, onOpenSection }) {
       <section className="section-drawer">
         <header className="section-drawer__header">
           <div>
-            <span className="eyebrow">StatusGlance / {definition?.label}</span>
+            <span className="eyebrow project-scope">{status.initiative}</span>
             <h2 id="section-dialog-title">{definition?.label}</h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label={`Close ${definition?.label}`}>
@@ -700,6 +710,19 @@ function SectionContent({ section, status, onOpenSection }) {
         <Callout icon={Timer} title="Critical path estimate">
           Earliest ready {status.criticalPath.earliestReady}. {status.criticalPath.assumption}
         </Callout>
+        <div className="drawer-metrics drawer-metrics--two">
+          <DrawerMetric label="Latest verified audit" value={dateTime(status.audit.verifiedAt)} />
+          <DrawerMetric label="Next weighted audit" value={dateTime(status.audit.nextDueAt)} />
+        </div>
+        <Callout icon={PlayCircle} title="Validation is separate from monitoring">
+          This command checks the weighted manifest at a point in time. It does not probe services, persist a run, or advance the audit timestamps.
+        </Callout>
+        <div className="code-panel">
+          <span>Read-only validation</span>
+          <code>node skill/project-status/scripts/status.mjs validate . --json</code>
+          <CopyButton value="node skill/project-status/scripts/status.mjs validate . --json" />
+        </div>
+        <p className="drawer-note">Scheduling belongs to CI, Codex automation, Claude scheduling, cron, or another host. The skill never starts a daemon by itself.</p>
       </>
     );
   }
@@ -754,26 +777,6 @@ function SectionContent({ section, status, onOpenSection }) {
             </article>
           ))}
         </div>
-      </>
-    );
-  }
-
-  if (section === "runs") {
-    return (
-      <>
-        <div className="drawer-metrics drawer-metrics--two">
-          <DrawerMetric label="Latest verified audit" value={dateTime(status.audit.verifiedAt)} />
-          <DrawerMetric label="Next weighted audit" value={dateTime(status.audit.nextDueAt)} />
-        </div>
-        <Callout icon={PlayCircle} title="Validation is separate from monitoring">
-          This command checks the weighted manifest at a point in time. It does not probe services, persist a run, or advance the audit timestamps.
-        </Callout>
-        <div className="code-panel">
-          <span>Read-only validation</span>
-          <code>node skill/project-status/scripts/status.mjs validate . --json</code>
-          <CopyButton value="node skill/project-status/scripts/status.mjs validate . --json" />
-        </div>
-        <p className="drawer-note">Scheduling belongs to CI, Codex automation, Claude scheduling, cron, or another host. The skill never starts a daemon by itself.</p>
       </>
     );
   }
@@ -922,7 +925,8 @@ function CommandPalette({ open, onClose, onOpenSection }) {
     if (!open && ref.current?.open) ref.current.close();
   }, [open]);
 
-  const matches = commandSections.filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
+  const matches = commandSections.filter((item) =>
+    [item.label, ...(item.aliases ?? [])].some((label) => label.toLowerCase().includes(query.toLowerCase())));
 
   return (
     <dialog
@@ -962,10 +966,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteTriggerRef = useRef(null);
   const sectionTriggerRef = useRef(null);
-  const [activeSection, setActiveSection] = useState(() => {
-    const id = window.location.hash.slice(1);
-    return validSectionIds.has(id) ? id : null;
-  });
+  const [activeSection, setActiveSection] = useState(currentSection);
   const previousSectionRef = useRef(activeSection);
   const [theme, setTheme] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get("theme");
@@ -982,10 +983,7 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    const onHashChange = () => {
-      const id = window.location.hash.slice(1);
-      setActiveSection(validSectionIds.has(id) ? id : null);
-    };
+    const onHashChange = () => setActiveSection(currentSection());
     const onKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -1055,10 +1053,11 @@ export function App() {
   const evidenceMetric = evidenceLabel(status, loadState);
   const delivery = status.delivery;
   const deliveryStages = delivery?.stages ?? ["Alpha", "Beta", "Live launch"].map(name => ({ id: name, name, percent: null, remainingTasks: null, remainingMilestones: null }));
-  const auditMetric = !latestAudit ? "No audit"
-    : loadState !== "loaded" ? "Bundled audit"
-      : evidenceMetric === "Snapshot current" ? "Snapshot current"
-        : auditVerificationState === "proposal" ? "Proposal snapshot" : "Review needed";
+  const runs = status.liveActivity;
+  const runMetric = runs.available ? activityStateLabel(runs.thread.state) : "Unavailable";
+  const runDetail = !runs.available ? "No matching run for this project."
+    : runs.thread.state === "stale" ? "Heartbeat overdue. Showing the last observation."
+      : [runs.activeWork.length + " active", runs.finishedWork.length + " finished"].join(" · ");
   const hasMonitorRun = Boolean(status.monitoring.lastScheduledAt);
   const monitorMetric = hasMonitorRun ? titleCase(status.monitoring.state) : "Setup needed";
   const monitorTone = !hasMonitorRun
@@ -1102,7 +1101,9 @@ export function App() {
         </header>
 
         <section className="home-truth-line" aria-label="Snapshot freshness">
-          <span><CheckCircle size={19} weight="fill" aria-hidden="true" /> {evidenceMetric}</span>
+          <span data-state={evidenceMetric === "Snapshot current" ? "verified" : "unverified"}>
+            <StateIcon state={evidenceMetric === "Snapshot current" ? "verified" : "stale"} size={19} /> {evidenceMetric}
+          </span>
           <i />
           <span>{sourceBound ? "source bound" : "source local"}</span>
           <i />
@@ -1112,28 +1113,15 @@ export function App() {
         </section>
 
         <main id="main-content" className="dashboard">
-          <LiveActivitySummary activity={status.liveActivity} onOpen={() => openSection("progress")} onSetup={() => openSection("install")} />
-
-          <section className="delivery-readiness" aria-labelledby="delivery-readiness-title">
-            <h2 id="delivery-readiness-title">Delivery readiness</h2>
-            <p>{delivery ? `Cumulative accepted scope · evidence as of ${dateTime(delivery.evidenceAsOf)}. Health is observed separately.` : "Stage scope not configured; percentages and remaining work unknown. Health is observed separately."}</p>
-            <div className="delivery-stages">
-              {deliveryStages.map(stage => <article key={stage.id}>
-                <header><strong>{stage.name}</strong><span>{stage.displayPercent ?? "—"} / 100</span></header>
-                {stage.percent === null ? <p>Scope unknown</p> : <progress max="100" value={stage.percent} aria-label={`${stage.name} acceptance`} />}
-                <small>Remaining: {stage.remainingMilestones ?? "—"} milestones · {stage.remainingTasks ?? "—"} tasks</small>
-              </article>)}
-            </div>
-            <p><strong>Next integrated milestone:</strong> {delivery?.nextMilestone ? `${delivery.nextMilestone.name} · ${delivery.nextMilestone.remainingTasks} tasks remaining` : "Not declared"}</p>
-            {delivery?.gaps?.length ? <details><summary>Acceptance gaps ({delivery.gaps.length})</summary><ul>{delivery.gaps.map(gap => <li key={gap.id}><strong>{gap.name}</strong> → {gap.owner.label} → {gap.nextAction}</li>)}</ul></details> : null}
-          </section>
+          <h1 className="project-scope dashboard-project">{status.initiative}</h1>
+          <LiveActivitySummary activity={status.liveActivity} onOpen={() => openSection("runs")} onSetup={() => openSection("install")} />
 
           <section className="overall-status" aria-labelledby="overall-status-title">
             <div className="overall-status__heading">
               <div>
-                <span className="panel-label">Overall status</span>
+                <span className="panel-label">Readiness</span>
                 <div className="overall-status__number"><strong>{status.score.displayPercent}%</strong><em>{scoreLabel}</em></div>
-                <h1 id="overall-status-title">Evidence-backed project progress</h1>
+                <h2 id="overall-status-title">Evidence-backed project progress</h2>
                 <p>{scoreSummary}</p>
               </div>
               <button className="overall-next" type="button" onClick={() => openSection("readiness") }>
@@ -1143,7 +1131,7 @@ export function App() {
             </div>
 
             <div className="overall-status__bar">
-              <button className="progress-tracker-button" type="button" onClick={() => openSection("progress")} aria-label="Open project activity and readiness details">
+              <button className="progress-tracker-button" type="button" onClick={() => openSection("readiness")} aria-label="Open readiness details">
                 <SegmentedWorkBar tasks={tasks} score={status.score.displayPercent} />
                 <span>Open readiness details <CaretRight size={17} aria-hidden="true" /></span>
               </button>
@@ -1165,11 +1153,25 @@ export function App() {
             </dl>
           </section>
 
+          <section className="delivery-readiness" aria-labelledby="delivery-readiness-title">
+            <h2 id="delivery-readiness-title">Delivery readiness</h2>
+            <p>{delivery ? `Cumulative accepted scope · evidence as of ${dateTime(delivery.evidenceAsOf)}. Health is observed separately.` : "Stage scope not configured; percentages and remaining work unknown. Health is observed separately."}</p>
+            <div className="delivery-stages">
+              {deliveryStages.map(stage => <article key={stage.id}>
+                <header><strong>{stage.name}</strong><span>{stage.displayPercent ?? "—"} / 100</span></header>
+                {stage.percent === null ? <p>Scope unknown</p> : <progress max="100" value={stage.percent} aria-label={`${stage.name} acceptance`} />}
+                <small>Remaining: {stage.remainingMilestones ?? "—"} milestones · {stage.remainingTasks ?? "—"} tasks</small>
+              </article>)}
+            </div>
+            <p><strong>Next integrated milestone:</strong> {delivery?.nextMilestone ? `${delivery.nextMilestone.name} · ${delivery.nextMilestone.remainingTasks} tasks remaining` : "Not declared"}</p>
+            {delivery?.gaps?.length ? <details><summary>Acceptance gaps ({delivery.gaps.length})</summary><ul>{delivery.gaps.map(gap => <li key={gap.id}><strong>{gap.name}</strong> → {gap.owner.label} → {gap.nextAction}</li>)}</ul></details> : null}
+          </section>
+
           <section className="summary-grid" aria-label="Status sections">
             <SummaryTile icon={ShieldCheck} title="Readiness" metric={`${status.phases.length} phases`} description="Weighted plan and dependencies." onOpen={() => openSection("readiness")} />
             <SummaryTile icon={ClipboardText} title="Evidence" metric={evidenceMetric} description={`Recorded ${dateTime(status.evidenceSummary.latestVerifiedAt)}; no live recheck.`} onOpen={() => openSection("evidence")} state={evidenceMetric === "Snapshot current" ? "verified" : "stale"} />
             <SummaryTile icon={Heartbeat} title="Monitoring" metric={monitorMetric} description="Operational checks and alerting." onOpen={() => openSection("monitoring")} state={monitorTone} />
-            <SummaryTile icon={PlayCircle} title="Runs" metric={auditMetric} description={latestAudit ? `Weighted snapshot ${dateTime(latestAudit)}.` : "No weighted audit timestamp."} onOpen={() => openSection("runs")} state={auditMetric === "Snapshot current" ? "verified" : "stale"} />
+            <SummaryTile icon={PlayCircle} title="Runs" metric={runMetric} description={runDetail} onOpen={() => openSection("runs")} state={runs.thread.state} />
             <SummaryTile icon={Octagon} title="Blockers" metric={`${status.blockers.length} owner action${status.blockers.length === 1 ? "" : "s"}`} description={status.blockers[0]?.name ?? "No active blocker."} onOpen={() => openSection("blockers")} state={status.blockers.length ? "blocked" : "healthy"} />
             <SummaryTile icon={Database} title="Packages" metric={`${status.packages.filter((item) => item.id !== "mcp").length} targets`} description="Portable skill and host wrappers." onOpen={() => openSection("source")} state={sourceBound ? "verified" : "unknown"} />
           </section>
@@ -1188,8 +1190,8 @@ export function App() {
         </footer>
       </div>
 
-      <ProgressDialog open={activeSection === "progress"} status={status} onClose={closeSection} />
-      <SectionDialog section={activeSection === "progress" ? null : activeSection} status={status} onClose={closeSection} onOpenSection={openSection} />
+      <ProgressDialog open={activeSection === "runs"} status={status} onClose={closeSection} />
+      <SectionDialog section={activeSection === "runs" ? null : activeSection} status={status} onClose={closeSection} onOpenSection={openSection} />
       <CommandPalette
         open={paletteOpen}
         onClose={closePalette}

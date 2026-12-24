@@ -21018,7 +21018,7 @@ function createRunGlanceServer(options = {}) {
   const server = new McpServer(
     {
       name: "runglance-mcp-server",
-      version: "1.3.0",
+      version: "1.4.0",
       description: "Read-only access to local RunGlance progress, work, usage, locks, and verification receipts."
     },
     {

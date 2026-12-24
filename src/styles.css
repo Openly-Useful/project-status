@@ -39,7 +39,7 @@
   --radius-sm: 8px;
   --radius: 12px;
   --radius-lg: 16px;
-  --sidebar-width: 118px;
+  --sidebar-width: 156px;
   --header-height: 78px;
   color: var(--ink);
   background: var(--canvas);
@@ -413,6 +413,10 @@ kbd {
   font-weight: 600;
 }
 
+.home-truth-line > span[data-state="unverified"] {
+  color: var(--warning);
+}
+
 .home-truth-line > i {
   width: 3px;
   height: 3px;
@@ -458,6 +462,16 @@ kbd {
   font-weight: 500;
   letter-spacing: 0.095em;
   text-transform: uppercase;
+}
+
+.project-scope {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-project {
+  margin: 0 0 16px;
+  font-size: clamp(20px, 2vw, 26px);
+  letter-spacing: -0.02em;
 }
 
 .live-summary {
@@ -588,6 +602,7 @@ kbd {
   position: absolute;
   top: 1px;
   right: 0;
+  font-size: 12px;
 }
 
 .activity-progress--indeterminate {
@@ -602,6 +617,7 @@ kbd {
 }
 
 .overall-status {
+  margin-bottom: 16px;
   padding: 28px 32px 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -636,7 +652,7 @@ kbd {
   font-weight: 500;
 }
 
-.overall-status h1 {
+.overall-status h2 {
   margin: 14px 0 0;
   font-size: 18px;
   font-weight: 600;
@@ -1054,7 +1070,7 @@ kbd {
   --progress-card: #1d1e1c;
   --progress-text: #f4f4f0;
   --progress-soft: #aaa9a3;
-  --progress-muted: #85857f;
+  --progress-muted: #a3a39e;
   --progress-line: #30312e;
   --progress-accent: #5f9fea;
   display: flex;
@@ -2335,6 +2351,19 @@ kbd {
   }
 }
 
+@media (max-width: 1024px) {
+  .search-button > span,
+  .search-button kbd {
+    display: none;
+  }
+
+  .search-button {
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
 @media (max-width: 900px) {
   .app-shell,
   .app-shell--collapsed {
@@ -2394,16 +2423,8 @@ kbd {
     position: static;
   }
 
-  .environment-button,
-  .search-button > span,
-  .search-button kbd {
+  .environment-button {
     display: none;
-  }
-
-  .search-button {
-    width: 44px;
-    justify-content: center;
-    padding: 0;
   }
 
   .overall-status__heading {

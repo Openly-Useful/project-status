@@ -23136,7 +23136,7 @@ function createProjectStatusServer(options = {}) {
   const server = new McpServer(
     {
       name: "project-status-mcp-server",
-      version: "1.3.0",
+      version: "1.4.0",
       description: "Read-only access to validated Project Status readiness and optional local activity."
     },
     {

@@ -222,7 +222,13 @@ export function normalizeActivity(value, options = {}) {
   const activeWork = asArray(source.activeWork).map((item, index) => normalizeWorkItem(item, index, "active"));
   const finishedWork = asArray(source.finishedWork).map((item, index) => normalizeWorkItem(item, index, "finished"));
   const lockState = String(source.lock?.state ?? "unknown").toLowerCase();
-  const threadState = normalizeState(source.thread?.state, activeWork.length ? "running" : "unknown");
+  // A persisted snapshot's age can be frozen. Use the same five-second
+  // heartbeat window as the RunGlance reducer, including between updates.
+  const ageSeconds = calculatedAge === null ? reportedAge : Math.max(reportedAge ?? 0, calculatedAge);
+  const observed = normalizeState(source.thread?.state, activeWork.length ? "running" : "unknown");
+  const active = ["queued", "running", "waiting"].includes(observed) || activeWork.length > 0;
+  const threadState = active && observed !== "locked" && (ageSeconds === null || ageSeconds > 5)
+    ? "stale" : observed;
 
   return {
     available: true,
@@ -247,7 +253,7 @@ export function normalizeActivity(value, options = {}) {
     },
     freshness: {
       heartbeatAt,
-      ageSeconds: reportedAge ?? calculatedAge,
+      ageSeconds,
     },
     activeWork,
     finishedWork,
